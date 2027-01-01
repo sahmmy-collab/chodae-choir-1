@@ -149,17 +149,32 @@ TIER_CONFIG = [
     {"lv": 2, "left": "Soprano", "right": "Alto", "seats": 14, "solo": "SA"},
     {"lv": 1, "left": "Soprano", "right": "Alto", "seats": 13, "solo": None},
 ]
-ROWS = ['A', 'B', 'C', 'D', 'E', 'F', 'G', 'H', 'I', 'J', 'K', 'L']
+# 실제 예배당에는 I열이 없어서 건너뜀 (A~H, J, K, L)
+ROWS = ['A', 'B', 'C', 'D', 'E', 'F', 'G', 'H', 'J', 'K', 'L']
 COLS = [30, 29, 28, 27, 26, 25]
 # 파트 순서 (객석 앞줄부터). 줄 배정은 정렬할 때 인원수에 맞춰 자동으로 계산됨
 PART_ZONES = {"Soprano": [], "Alto": [], "Tenor": [], "Bass": []}
 MIN_VISIBLE_ROWS = 6  # 객석표에 최소한 보여줄 줄 수 (A~F)
 FIXED_EMPTY_SEATS = ["B_25", "B_26"]
 
+def migrate_skip_row_I(saved):
+    """예전 데이터(I열 포함)를 I열 없는 구조로 변환: I→J, J→K, K→L (한 번만 실행됨)"""
+    if not saved or not isinstance(saved.get("audience"), dict): return saved
+    aud = saved["audience"]
+    if not any(k.startswith("I_") for k in aud): return saved
+    shift = {"I": "J", "J": "K", "K": "L"}
+    new_aud = {}
+    for k, v in aud.items():
+        r, _, c = k.partition("_")
+        if r == "L": continue  # 옛 L열은 새 구조에 없음(비어 있어야 정상)
+        new_aud[f"{shift.get(r, r)}_{c}"] = v
+    saved["audience"] = new_aud
+    return saved
+
 if 'initialized' not in st.session_state:
     st.session_state.stage_keys = [f"T{t['lv']}_S{s}" for t in TIER_CONFIG for s in range(t['seats'])]
     st.session_state.audience_keys = [f"{r}_{c}" for r in ROWS for c in COLS]
-    saved = load_all_data()
+    saved = migrate_skip_row_I(load_all_data())
     st.session_state.stage_data = saved["stage"] if saved else {k: "" for k in st.session_state.stage_keys}
     st.session_state.audience_data = saved["audience"] if saved else {k: "" for k in st.session_state.audience_keys}
     st.session_state.swap_list = []
